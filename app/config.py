@@ -9,7 +9,7 @@ from typing import Any
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, DotEnvSettingsSource, PydanticBaseSettingsSource, SettingsConfigDict
 
 from app.models import UserFilters
 
@@ -29,6 +29,14 @@ class ConfigError(RuntimeError):
     """Raised when a YAML config cannot be loaded."""
 
 
+class _NonEmptyDotEnvSource(DotEnvSettingsSource):
+    """Let non-empty local .env entries beat stray global OS env vars while keeping empty keys transparent."""
+
+    def __call__(self) -> dict[str, Any]:
+        data = super().__call__()
+        return {k: v for k, v in data.items() if v is not None and str(v).strip() != ""}
+
+
 class EnvSettings(BaseSettings):
     """Values from .env / process environment."""
 
@@ -38,6 +46,27 @@ class EnvSettings(BaseSettings):
         case_sensitive=False,
         extra="ignore",
     )
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        return (
+            init_settings,
+            _NonEmptyDotEnvSource(
+                settings_cls,
+                env_file=cls.model_config.get("env_file"),
+                env_file_encoding=cls.model_config.get("env_file_encoding"),
+                case_sensitive=cls.model_config.get("case_sensitive"),
+            ),
+            env_settings,
+            file_secret_settings,
+        )
 
     telegram_bot_token: str = ""
     allowed_user_ids: str = ""
