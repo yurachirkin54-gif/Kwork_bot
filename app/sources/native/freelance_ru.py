@@ -50,14 +50,12 @@ class FreelanceRuAdapter(BaseSourceAdapter):
             return None
         url = href if href.startswith("http") else f"https://freelance.ru{href}"
 
-        description = self.clean_html(
-            (card.select_one("p.task-card__desc, .task-card__desc") or card).get_text(" ", strip=True)
-        )
-        price_text = self.clean_html(
-            (card.select_one(".task-card__budget") or card).get_text(" ", strip=True)
-        )
+        desc_node = card.select_one("p.task-card__desc, .task-card__desc")
+        description = self.clean_html(desc_node.get_text(" ", strip=True)) if desc_node else ""
+        budget_node = card.select_one(".task-card__budget")
+        price_text = self.clean_html(budget_node.get_text(" ", strip=True)) if budget_node else ""
         budget_min, budget_max, currency = extract_budget(price_text, default_currency="RUB")
-        if budget_min is None:
+        if budget_min is None and "договор" not in price_text.lower():
             budget_min, budget_max, currency = extract_budget(f"{title} {description}", default_currency="RUB")
 
         proposals = self._proposals_from_foot(card)
@@ -97,10 +95,14 @@ class FreelanceRuAdapter(BaseSourceAdapter):
 
     def _published_from_foot(self, card):
         for item in card.select(".task-card__foot-item[title]"):
-            parsed = self.parse_datetime(item.get("title"))
+            parsed = self.parse_datetime(item.get("title"), tz_name="Europe/Moscow")
             if parsed is not None:
                 return parsed
-        return self.parse_datetime(card.select_one(".task-card__foot-item").get_text(" ", strip=True) if card.select_one(".task-card__foot-item") else None)
+        first_foot = card.select_one(".task-card__foot-item")
+        return self.parse_datetime(
+            first_foot.get_text(" ", strip=True) if first_foot else None,
+            tz_name="Europe/Moscow",
+        )
 
     async def fetch_details(self, job: UnifiedJob) -> UnifiedJob:
         if not job.url:

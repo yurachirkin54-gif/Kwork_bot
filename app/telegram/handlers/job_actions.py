@@ -56,7 +56,9 @@ async def _send_proposal(callback: CallbackQuery, ctx: AppContext, *, regenerate
 
     text = (
         f"✍️ <b>Черновик отклика</b> ({esc(origin)}) - {esc(source_label(row.source))}\n"
-        f"<b>{esc(row.title[:160])}</b>\n\n{esc(draft)}\n\n"
+        f"<b>{esc(row.title[:160])}</b>\n"
+        f"<i>Нажмите на текст ниже, чтобы скопировать в 1 клик:</i>\n\n"
+        f"<code>{esc(draft)}</code>\n\n"
         f"🔗 {esc(row.url)}"
     )
     if isinstance(callback.message, Message):

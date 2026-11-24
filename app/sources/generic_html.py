@@ -79,8 +79,11 @@ class GenericHTMLAdapter(BaseSourceAdapter):
         if not selector:
             return []
         css, attr = split_selector(selector)
+        if not css:
+            return []
+        targets = [node] if css in (":self", "self") else node.select(css)
         values: list[str] = []
-        for target in node.select(css):
+        for target in targets:
             if attr:
                 raw = target.get(attr)
                 if raw:
@@ -210,7 +213,11 @@ class GenericHTMLAdapter(BaseSourceAdapter):
         return job
 
     def needs_details(self, job: UnifiedJob) -> bool:
-        return bool(self.selectors.detail) and bool(job.url) and not job.description
+        if not self.selectors.detail or not job.url:
+            return False
+        if self.config.params.get("fetch_details"):
+            return True
+        return not job.description.strip()
 
 
 def descriptions_indicate_closed(text: str) -> bool:

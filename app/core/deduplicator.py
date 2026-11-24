@@ -187,9 +187,11 @@ class Deduplicator:
         title_score = text_similarity(left.title, right.title)
         body_score = text_similarity(f"{left.title} {left.description}", f"{right.title} {right.description}")
         budget_bonus = 0.0
-        if left.budget_value and right.budget_value:
-            high = max(left.budget_value, right.budget_value)
-            low = min(left.budget_value, right.budget_value)
+        left_rub = left.budget_rub if left.budget_rub else (left.budget_value if left.currency == right.currency else None)
+        right_rub = right.budget_rub if right.budget_rub else (right.budget_value if left.currency == right.currency else None)
+        if left_rub and right_rub:
+            high = max(left_rub, right_rub)
+            low = min(left_rub, right_rub)
             if high > 0 and low / high > 0.85:
                 budget_bonus = 0.03
         return min(1.0, round(0.65 * title_score + 0.35 * body_score + budget_bonus, 4))

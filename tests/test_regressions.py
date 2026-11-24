@@ -606,3 +606,89 @@ async def test_live_updates_refreshes_card_with_updated_proposals(config_manager
     assert "15" in (refreshed_seen[1][1] or "")
 
 
+def test_deduplicator_compares_budgets_in_same_currency_or_rub(make_job) -> None:
+    from app.core.deduplicator import Deduplicator
+
+    dedup = Deduplicator()
+    usd_job = make_job(
+        source="weblancer",
+        external_id="w1",
+        title="Сделать Telegram бота для клиники",
+        description="Нужен простой бот записи",
+        currency="USD",
+        budget_min=100,
+        budget_max=100,
+        budget_rub=9200,
+        budget_usd=100,
+    )
+    rub_same_real = make_job(
+        source="kwork",
+        external_id="k1",
+        title="Сделать Telegram бота для клиники",
+        description="Нужен простой бот онлайн записи клиентов",
+        currency="RUB",
+        budget_min=9000,
+        budget_max=9000,
+        budget_rub=9000,
+    )
+    rub_tiny = make_job(
+        source="fl_ru",
+        external_id="f1",
+        title="Сделать Telegram бота для клиники",
+        description="Нужен простой бот онлайн записи клиентов",
+        currency="RUB",
+        budget_min=100,
+        budget_max=100,
+        budget_rub=100,
+    )
+    # $100 (~9200 RUB) matches 9000 RUB better than 100 RUB
+    assert dedup.similarity(usd_job, rub_same_real) > dedup.similarity(usd_job, rub_tiny)
+
+
+def test_generic_html_needs_details_and_self_attr_list(make_config, stub_factory, converter, make_job) -> None:
+    from bs4 import BeautifulSoup
+    from app.sources.generic_html import GenericHTMLAdapter
+
+    cfg = make_config(
+        kind="html",
+        params={"url": "https://board.test/list", "fetch_details": True},
+        selectors={
+            "item": "div.card",
+            "title": "a.title",
+            "skills": ":self@data-tags",
+            "detail": {"description": "#full"},
+        },
+    )
+    adapter = GenericHTMLAdapter(cfg, stub_factory({}), converter)
+    job = make_job(description="короткий анонс", url="https://board.test/1")
+    assert adapter.needs_details(job) is True
+
+    soup = BeautifulSoup('<div class="card" data-tags="python"><a class="title" href="/1">Заказ</a></div>', "lxml")
+    parsed = adapter.parse_node(soup.select_one("div.card"), "https://board.test")
+    assert parsed is not None
+    assert parsed.skills == ["python"]
+
+
+def test_freelance_ru_parses_moscow_time_and_no_fake_budget_from_card(make_config, stub_factory, converter) -> None:
+    from bs4 import BeautifulSoup
+    from app.sources.native.freelance_ru import FreelanceRuAdapter
+
+    adapter = FreelanceRuAdapter(make_config(name="freelance_ru", kind="freelance_ru"), stub_factory({}), converter)
+    html_card = """
+    <article class="task-card">
+      <a class="task-card__title-link" href="/task/view/999">Создание 500 карточек на сайте</a>
+      <p class="task-card__desc">Нужно загрузить 500 позиций без указания цены</p>
+      <div class="task-card__budget">Договорная</div>
+      <div class="task-card__foot-item" title="24.11.2026 15:00">сегодня</div>
+    </article>
+    """
+    card = BeautifulSoup(html_card, "lxml").select_one("article.task-card")
+    job = adapter.parse_card(card, "https://freelance.ru/projects/")
+    assert job is not None
+    assert job.budget_min is None
+    assert job.budget_type == "negotiable"
+    assert job.published_at is not None
+    assert job.published_at.hour == 12  # 15:00 MSK == 12:00 UTC
+
+
+

@@ -404,6 +404,13 @@ async def _run(args: argparse.Namespace) -> int:
 
 
 def main() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
     args = build_parser().parse_args()
     env = get_env()
     configure_logging((args.log_level or env.log_level or "INFO").upper())

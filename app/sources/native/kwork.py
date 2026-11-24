@@ -271,23 +271,19 @@ class KworkAdapter(BaseSourceAdapter):
         if not title or not href:
             return None
         url = urljoin(base_url, href)
-        description = self.clean_html(
-            (card.select_one(".wants-card__description-text, .wants-card__description") or card).get_text(
-                " ", strip=True
-            )
-        )
-        price_text = self.clean_html(
-            (card.select_one(".wants-card__price, [class*='price']") or card).get_text(" ", strip=True)
-        )
+        desc_node = card.select_one(".wants-card__description-text, .wants-card__description")
+        description = self.clean_html(desc_node.get_text(" ", strip=True)) if desc_node else ""
+        price_node = card.select_one(".wants-card__price, [class*='price']")
+        price_text = self.clean_html(price_node.get_text(" ", strip=True)) if price_node else ""
         budget_min, budget_max, currency = extract_budget(price_text, default_currency="RUB")
         if budget_min is None:
             budget_min, budget_max, currency = extract_budget(title, default_currency="RUB")
+        prop_node = card.select_one("[class*='proposals'], [class*='response']")
         proposals = self.extract_proposals(
-            (card.select_one("[class*='proposals'], [class*='response']") or card).get_text(" ", strip=True)
+            (prop_node or card).get_text(" ", strip=True)
         )
-        date_text = self.clean_html(
-            (card.select_one(".wants-card__header-date, [class*='date']") or card).get_text(" ", strip=True)
-        )
+        date_node = card.select_one(".wants-card__header-date, [class*='date']")
+        date_text = self.clean_html(date_node.get_text(" ", strip=True)) if date_node else ""
         return self.build_job(
             external_id=self._external_id(url),
             url=url,
@@ -345,9 +341,8 @@ class KworkAdapter(BaseSourceAdapter):
         if proposals is not None:
             job.proposals_count = proposals
         job.status = self.extract_status(page_text, default=job.status)  # type: ignore[assignment]
-        price_text = self.clean_html(
-            (soup.select_one(".wants-card__price, [class*='price']") or soup).get_text(" ", strip=True)
-        )
+        price_node = soup.select_one(".wants-card__price, [class*='price']")
+        price_text = self.clean_html(price_node.get_text(" ", strip=True)) if price_node else ""
         low, high, currency = extract_budget(price_text, default_currency=job.currency)
         if low is not None:
             job.budget_min, job.budget_max, job.currency = low, high, currency
